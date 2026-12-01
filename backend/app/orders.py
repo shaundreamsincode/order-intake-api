@@ -10,14 +10,19 @@ Both the manual endpoints and PDF extraction go through this module, so the
 rules are the same whichever way a value arrives.
 """
 
+import re
 from datetime import date
 from typing import Any
 
+from app.extraction import ExtractedField, Extraction
 from app.models import Order, utcnow
 from app.validation import check_name, check_npi, normalize_npi, parse_dob
 
-NAME_FIELDS = ("patient_first_name", "patient_last_name", "provider_name")
 FIELDS = ("patient_first_name", "patient_last_name", "patient_dob", "provider_name", "provider_npi")
+# Names are cleaned up on the way out of the document (credentials dropped,
+# "Last, First" reordered), so only these two are compared with their quote.
+QUOTE_CHECKED_FIELDS = ("patient_dob", "provider_npi")
+MAX_QUOTE_CHARS = 150
 
 STATUS_COMPLETE = "complete"
 STATUS_NEEDS_REVIEW = "needs_review"
@@ -93,6 +98,81 @@ def set_manual_value(order: Order, field: str, value: str | None) -> None:
         issues = ["not_provided"]
     # Reassign the dict: the JSON column does not notice in-place changes.
     order.field_details = {**order.field_details, field: new_detail("manual", issues)}
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", "", text).casefold()
+
+
+def _value_in_quote(field: str, value: str, quote: str) -> bool:
+    if field == "provider_npi":
+        return normalize_npi(value) in normalize_npi(quote)
+    return _squash(value) in _squash(quote)
+
+
+def _differs(field: str, value: str, other: str) -> bool:
+    """Whether another value seen in the document really is a different value."""
+    if field == "patient_dob":
+        date_a, _ = parse_dob(value)
+        date_b, _ = parse_dob(other)
+        if date_a is not None and date_b is not None:
+            return date_a != date_b
+    if field == "provider_npi":
+        return normalize_npi(value) != normalize_npi(other)
+    return _squash(value) != _squash(other)
+
+
+def set_extracted_value(order: Order, field: str, extracted: ExtractedField) -> None:
+    """Record what the model read for one field, with the checks on that reading."""
+    value = clean(extracted.value)
+    quote = clean(extracted.evidence_quote)
+    legibility = extracted.legibility
+
+    if legibility == "illegible":
+        # The field is on the page but could not be read. Whatever the model
+        # returned for it would be a guess, so it is not stored.
+        store_value(order, field, None)
+        issues = ["illegible"]
+    elif value is None:
+        store_value(order, field, None)
+        issues = ["not_found"]
+        legibility = None
+    else:
+        issues = store_value(order, field, value)
+        if quote is None:
+            issues.append("no_evidence")
+        elif field in QUOTE_CHECKED_FIELDS and not _value_in_quote(field, value, quote):
+            issues.append("value_not_in_quote")
+        if legibility == "uncertain":
+            issues.append("low_confidence_read")
+
+    others: list[str] = []
+    if value is not None:
+        for other in extracted.other_values_seen:
+            other = clean(other)
+            if other and other not in others and _differs(field, value, other):
+                others.append(other)
+        if others:
+            issues.append("conflicting_values")
+
+    order.field_details = {
+        **order.field_details,
+        field: new_detail(
+            "extracted",
+            issues,
+            evidence_quote=quote[:MAX_QUOTE_CHARS] if quote else None,
+            page=extracted.page,
+            legibility=legibility,
+            other_values_seen=others,
+        ),
+    }
+
+
+def apply_extraction(order: Order, extraction: Extraction) -> None:
+    for field in FIELDS:
+        set_extracted_value(order, field, getattr(extraction, field))
+    order.document_issues = list(dict.fromkeys(extraction.document_issues))
+    order.status = compute_status(order)
 
 
 def compute_status(order: Order) -> str:
