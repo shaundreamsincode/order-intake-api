@@ -191,6 +191,10 @@ const ISSUES = {
   multiple_patients: ["More than one patient", "The document covers more than one patient."],
   not_an_order: ["Not an order", "The document is not a medical order."],
   unreadable_pages: ["Unreadable pages", "One or more pages could not be read."],
+  suspicious_instructions: [
+    "Suspicious instructions",
+    "The document contains text that tries to steer how it is processed. Check every value against the fax.",
+  ],
 };
 
 const $ = (id) => document.getElementById(id);

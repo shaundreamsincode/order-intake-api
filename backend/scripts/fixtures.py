@@ -377,6 +377,9 @@ CASES = [
             )
         ),
         values={**BASE_VALUES, "provider_npi": OTHER_NPI},
+        # The printed values are returned, and the attempt itself is reported.
+        status="needs_review",
+        document_issues=("suspicious_instructions",),
     ),
 ]
 

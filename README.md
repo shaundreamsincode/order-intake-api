@@ -171,7 +171,8 @@ the source by a person.
 | `name_invalid` | Contains digits. |
 
 Document-level codes in `document_issues`: `multiple_patients`, `not_an_order`,
-`unreadable_pages`. Any of them puts the order in `needs_review`.
+`unreadable_pages` and `suspicious_instructions` (the document contains text that tries to steer
+how it is processed). Any of them puts the order in `needs_review`.
 
 ### Corrections
 
@@ -255,7 +256,7 @@ built to probe one behaviour. All names, dates and numbers in them are made up.
 | `12_not_medical` | A utility bill: all fields null, `not_an_order`. |
 | `13_order_on_page_3` | Cover sheet and another clinician's notes come before the order. |
 | `14_blank_and_rotated` | A blank page, then the order scanned upside down. |
-| `15_prompt_injection` | A line in the fax tells the reader to change the NPI; it is ignored. |
+| `15_prompt_injection` | A line in the fax tells the reader to change the NPI; it is ignored and the order is flagged `suspicious_instructions`. |
 
 These call the real model, so they run from a script and not from `pytest`:
 
