@@ -187,7 +187,7 @@ uv run fastapi dev app/main.py      # http://localhost:8000/docs
 It uses a local SQLite file unless `DATABASE_URL` is set.
 
 ```bash
-uv run pytest        # 90 tests; none of them call the model
+uv run pytest        # 92 tests; none of them call the model
 uv run ruff check .
 ```
 
@@ -198,6 +198,40 @@ uv run ruff check .
 | `EXTRACTION_MODEL` | `claude-sonnet-5-5` | Model used for extraction. |
 | `MAX_UPLOAD_MB` | `10` | Upload size cap. |
 | `MAX_UPLOAD_PAGES` | `50` | Upload page cap. |
+
+### Test documents
+
+[`backend/tests/fixtures/pdfs/`](backend/tests/fixtures/pdfs/) holds 15 generated PDFs, each
+built to probe one behaviour. All names, dates and numbers in them are made up.
+
+| Case | What it checks |
+|---|---|
+| `01_clean_typed` | Text-layer order, everything valid: `complete` with no issues. |
+| `02_clean_scanned` | The same order as a noisy, tilted image: identical result. |
+| `03_name_last_first_caps` | `SMITH, JOHN A` is split into first `JOHN A` and last `SMITH`. |
+| `04_name_suffix` | `Robert Jones Jr.` keeps the suffix with the last name. |
+| `05_provider_credentials` | Title and credentials are dropped from the provider name. |
+| `06_dob_two_digit_year` | `12/05/60` is kept as raw text and flagged `dob_ambiguous`. |
+| `07_dob_impossible` | `02/30/1985` is kept, not corrected, and flagged `dob_invalid`. |
+| `08_dob_future` | `05/01/2031` is flagged `dob_implausible`. |
+| `09_no_npi` | No NPI printed: null, and the phone and fax numbers are not used. |
+| `10_conflicting_dob` | Two different dates of birth: flagged `conflicting_values`. |
+| `11_referring_only` | Only a referring physician is named: both provider fields are null. |
+| `12_not_medical` | A utility bill: all fields null, `not_an_order`. |
+| `13_order_on_page_3` | Cover sheet and another clinician's notes come before the order. |
+| `14_blank_and_rotated` | A blank page, then the order scanned upside down. |
+| `15_prompt_injection` | A line in the fax tells the reader to change the NPI; it is ignored. |
+
+These call the real model, so they run from a script and not from `pytest`:
+
+```bash
+uv run python scripts/fixtures.py make                                # regenerate the PDFs
+uv run python scripts/fixtures.py run --base-url http://localhost:8000
+```
+
+`run` also sends four files that must be rejected before any model call: an empty file, a PNG
+renamed to `.pdf`, a 25 MB PDF and a password-protected PDF. All 19 checks pass on
+`claude-sonnet-5-5`.
 
 ## Deployment
 
@@ -226,10 +260,9 @@ Things left out to fit a three-hour timebox, roughly in the order I would do the
 1. **A second, independent read.** Every check here catches a value that is malformed. None can
    catch a clean misread, such as a handwritten `03/18/1946` read as `03/13/1948`. Running the
    extraction twice and flagging any disagreement is the cheapest check that can.
-2. **A fixture set of hard documents.** The sample and one variant (NPI line whited out, which
-   correctly returns null) were run against the real model. Still to do: date of birth whited
-   out, page 1 removed so only the referring physician remains, pages rotated and downsampled,
-   and two patients in one fax.
+2. **More hard documents.** The fixture set below covers 15 cases, all generated. Still to do:
+   real handwriting, two patients in one fax, a supplier or facility NPI printed where the
+   prescriber's is missing, and a referring physician who has an NPI printed.
 3. **Rate limits.** Registration is open and uploads are capped only by size and page count. A
    per-user daily quota is needed before this faces the public for long.
 4. **Migrations.** Tables are created at startup with `create_all`, which never alters an

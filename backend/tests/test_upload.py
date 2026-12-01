@@ -238,6 +238,24 @@ class TestRejectedUploads:
         use_extractor(extraction())
         assert upload(client, auth, data=b"").status_code == 422
 
+    def test_image_renamed_to_pdf_is_rejected(self, client, auth, use_extractor):
+        fake = use_extractor(extraction())
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+        assert upload(client, auth, data=png, filename="scan.pdf").status_code == 422
+        assert fake.calls == 0
+
+    def test_password_protected_pdf_is_rejected(self, client, auth, use_extractor):
+        fake = use_extractor(extraction())
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.encrypt("secret")
+        buffer = io.BytesIO()
+        writer.write(buffer)
+        response = upload(client, auth, data=buffer.getvalue())
+        assert response.status_code == 422
+        assert "password" in response.json()["detail"]
+        assert fake.calls == 0
+
     def test_oversized_file_is_rejected(self, client, auth, use_extractor, monkeypatch):
         fake = use_extractor(extraction())
         monkeypatch.setattr(get_settings(), "max_upload_mb", 0)
