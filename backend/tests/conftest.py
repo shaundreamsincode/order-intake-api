@@ -30,3 +30,30 @@ def register(client: TestClient, email: str | None = None) -> dict[str, str]:
 @pytest.fixture
 def auth(client):
     return register(client)
+
+
+def session_headers(client: TestClient, api_key_headers: dict[str, str]) -> dict[str, str]:
+    """Exchange a key for a session and return headers carrying only the cookie."""
+    from app.auth import SESSION_COOKIE
+
+    response = client.post("/auth/session", headers=api_key_headers)
+    assert response.status_code == 200, response.text
+    token = response.cookies[SESSION_COOKIE]
+    # Keep the client's cookie jar empty so each request sends exactly what the test passes.
+    client.cookies.clear()
+    return {"Cookie": f"{SESSION_COOKIE}={token}"}
+
+
+@pytest.fixture(params=["header", "cookie"])
+def new_user(request, client):
+    """A function that creates a user and returns their auth headers.
+
+    Tests that use it run twice: once authenticating with X-API-Key and once
+    with the session cookie.
+    """
+
+    def create() -> dict[str, str]:
+        headers = register(client)
+        return headers if request.param == "header" else session_headers(client, headers)
+
+    return create

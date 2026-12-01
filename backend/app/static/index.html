@@ -103,9 +103,12 @@
   </div>
 
   <div id="signed-in" class="row hidden">
-    <span class="muted">API key</span>
-    <input id="key-shown" type="text" class="mono" readonly aria-label="Current API key" size="34">
-    <button id="forget-key">Forget key</button>
+    <span id="new-key" class="row hidden">
+      <span class="muted">New API key, shown once:</span>
+      <input id="key-shown" type="text" class="mono" readonly aria-label="New API key" size="34">
+    </span>
+    <span id="who" class="muted"></span>
+    <button id="logout">Log out</button>
   </div>
 </header>
 
@@ -153,9 +156,10 @@
 <script>
 "use strict";
 
-// The key lives only in this variable. It is never written to localStorage,
-// a cookie or the URL, so closing or reloading the tab forgets it.
-let apiKey = null;
+// The page never keeps the API key. It is exchanged once for a session cookie
+// that scripts cannot read (HttpOnly), and every later request relies on that
+// cookie. Nothing is written to localStorage or the URL.
+let signedIn = false;
 let selectedId = null;
 
 const FIELDS = [
@@ -241,12 +245,10 @@ function clearError() {
 // --- API ---------------------------------------------------------------------
 
 async function api(path, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  if (apiKey) headers["X-API-Key"] = apiKey;
-
   let response;
   try {
-    response = await fetch(path, { ...options, headers });
+    // same-origin: send the session cookie to this server and nowhere else.
+    response = await fetch(path, { ...options, credentials: "same-origin" });
   } catch {
     throw new ApiError(0, "Could not reach the server.");
   }
@@ -256,7 +258,7 @@ async function api(path, options = {}) {
   try { body = await response.json(); } catch { /* not JSON */ }
 
   if (response.status === 401) {
-    setKey(null);
+    setSignedOut();
     throw new ApiError(401, describeBody(body) + ". Enter a key or create a user.");
   }
   if (!response.ok) throw new ApiError(response.status, describeBody(body), body && body.code);
@@ -285,44 +287,74 @@ async function attempt(button, action) {
   }
 }
 
-// --- Key ---------------------------------------------------------------------
+// --- Session -----------------------------------------------------------------
 
-function setKey(key) {
-  apiKey = key || null;
-  $("signed-in").classList.toggle("hidden", !apiKey);
-  $("signed-out").classList.toggle("hidden", Boolean(apiKey));
-  $("key-shown").value = apiKey || "";
+function setSignedIn(user, newKey) {
+  signedIn = true;
+  $("signed-in").classList.remove("hidden");
+  $("signed-out").classList.add("hidden");
+  $("who").textContent = "Signed in" + (user.email ? " as " + user.email : "");
+  // A newly created key is shown once so it can be saved for API use. The page
+  // itself does not keep it.
+  $("new-key").classList.toggle("hidden", !newKey);
+  $("key-shown").value = newKey || "";
   $("key-input").value = "";
-  if (!apiKey) {
-    selectedId = null;
-    renderOrders([]);
-    renderDetail(null);
-    $("orders-empty").textContent = "Enter an API key or create a user to see orders.";
-  }
+  $("orders-empty").textContent = "";
+}
+
+function setSignedOut() {
+  signedIn = false;
+  selectedId = null;
+  $("signed-in").classList.add("hidden");
+  $("signed-out").classList.remove("hidden");
+  $("key-shown").value = "";
+  renderOrders([]);
+  renderDetail(null);
+  $("orders-empty").textContent = "Enter an API key or create a user to see orders.";
+}
+
+// Exchange a key for a session cookie. This is the only request that carries the key.
+async function signIn(key, isNew) {
+  const user = await sendJson("POST", "/auth/session", { api_key: key });
+  setSignedIn(user, isNew ? key : null);
+  await loadOrders();
 }
 
 $("create-user").addEventListener("click", (event) =>
   attempt(event.target, async () => {
     const user = await api("/users", { method: "POST" });
-    setKey(user.api_key);
-    await loadOrders();
+    await signIn(user.api_key, true);
   })
 );
 
 async function useTypedKey() {
   const typed = $("key-input").value.trim();
   if (!typed) return;
-  await attempt($("use-key"), async () => {
-    setKey(typed);
-    await loadOrders();
-  });
+  await attempt($("use-key"), () => signIn(typed, false));
 }
 $("use-key").addEventListener("click", useTypedKey);
 $("key-input").addEventListener("keydown", (event) => {
   if (event.key === "Enter") useTypedKey();
 });
-$("forget-key").addEventListener("click", () => { clearError(); setKey(null); });
+$("logout").addEventListener("click", (event) =>
+  attempt(event.target, async () => {
+    await api("/auth/logout", { method: "POST" });
+    setSignedOut();
+  })
+);
 $("error-close").addEventListener("click", clearError);
+
+// On load, find out whether a session cookie from an earlier visit still works.
+async function resumeSession() {
+  try {
+    const user = await api("/users/me");
+    setSignedIn(user, null);
+    await loadOrders();
+  } catch (error) {
+    // 401 simply means not signed in yet, which api() has already handled.
+    if (!(error instanceof ApiError && error.status === 401)) showError(error);
+  }
+}
 
 // --- Upload ------------------------------------------------------------------
 
@@ -363,7 +395,7 @@ function patientName(order) {
 }
 
 async function loadOrders() {
-  if (!apiKey) return;
+  if (!signedIn) return;
   const filter = $("filter").value;
   const orders = await api("/orders?limit=200" + (filter ? "&status=" + filter : ""));
   renderOrders(orders);
@@ -524,7 +556,8 @@ function renderDetail(order) {
   for (const [name, label] of FIELDS) body.append(fieldBlock(order, name, label));
 }
 
-setKey(null);
+setSignedOut();
+resumeSession();
 </script>
 </body>
 </html>

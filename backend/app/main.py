@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.db import create_tables
 from app.extraction import DocumentRejected, ExtractionError
-from app.routers import orders, users
+from app.routers import auth, orders, users
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -28,6 +28,7 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(orders.router)
 

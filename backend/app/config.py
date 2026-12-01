@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     extraction_model: str = "claude-sonnet-5-5"
     max_upload_mb: int = 10
     max_upload_pages: int = 50
+    session_hours: int = 24
+    # Browsers only send a Secure cookie over HTTPS. Set SESSION_COOKIE_SECURE=false
+    # to use the review page over plain http://localhost.
+    session_cookie_secure: bool = True
 
     @property
     def sqlalchemy_url(self) -> str:

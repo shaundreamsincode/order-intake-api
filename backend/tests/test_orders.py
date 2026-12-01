@@ -1,7 +1,5 @@
 import uuid
 
-from tests.conftest import register
-
 VALID = {
     "patient_first_name": "Ada",
     "patient_last_name": "Lovelace",
@@ -170,10 +168,12 @@ class TestIsolation:
         assert client.patch(url, json={}).status_code == 401
         assert client.delete(url).status_code == 401
 
-    def test_another_user_cannot_see_or_touch_an_order(self, client, auth):
-        order = create(client, auth)
+    def test_another_user_cannot_see_or_touch_an_order(self, client, new_user):
+        # Runs on both auth paths: X-API-Key header and session cookie.
+        owner = new_user()
+        order = create(client, owner)
         url = f"/orders/{order['id']}"
-        other = register(client)
+        other = new_user()
 
         assert client.get("/orders", headers=other).json() == []
         assert client.get(url, headers=other).status_code == 404
@@ -181,4 +181,4 @@ class TestIsolation:
         assert client.delete(url, headers=other).status_code == 404
 
         # The owner's order is untouched.
-        assert client.get(url, headers=auth).json() == order
+        assert client.get(url, headers=owner).json() == order

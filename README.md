@@ -7,7 +7,8 @@ Built with FastAPI, SQLModel, Postgres, and the Claude API. The code is in [`bac
 
 A small review page is served at `/`: create a user or paste a key, upload a PDF, and work
 through the orders that need review, with each value shown next to the quote it was read from.
-It is one static file with no build step, and it holds the key in memory only.
+It is one static file with no build step. It exchanges the key once for a session cookie and
+does not keep the key itself.
 
 Interactive docs are served at `/docs` on any running instance. Click **Authorize** there and
 paste an API key to try every endpoint from the browser.
@@ -50,7 +51,9 @@ curl -s -X PATCH $BASE_URL/orders/$ORDER_ID \
 | `GET` | `/` | The review page: a single static HTML file that calls this API. |
 | `GET` | `/health` | Liveness check. No auth. |
 | `POST` | `/users` | Create a user and return their API key once. Optional `{"email": ...}`. |
-| `GET` | `/users/me` | The user the key belongs to. |
+| `GET` | `/users/me` | The signed-in user. |
+| `POST` | `/auth/session` | Exchange an API key for a 24-hour session cookie. |
+| `POST` | `/auth/logout` | End the session and clear the cookie. |
 | `POST` | `/orders/upload` | Multipart PDF upload: extract, check, save. |
 | `POST` | `/orders` | Create an order by hand. All fields optional. |
 | `GET` | `/orders` | Your orders, newest first. `status`, `limit`, `offset`. |
@@ -58,8 +61,33 @@ curl -s -X PATCH $BASE_URL/orders/$ORDER_ID \
 | `PATCH` | `/orders/{id}` | Correct fields, or set `status` to `reviewed`. |
 | `DELETE` | `/orders/{id}` | Delete an order. |
 
-Everything except `/health` and `POST /users` needs an `X-API-Key` header. An order that belongs
-to another user answers `404`, exactly like one that does not exist.
+Everything except `/`, `/health`, `POST /users` and the two `/auth` routes needs authentication.
+An order that belongs to another user answers `404`, exactly like one that does not exist.
+
+### Authentication
+
+There are two ways to authenticate, and both resolve to the same user:
+
+- **API clients** send the key in an `X-API-Key` header on every request.
+- **The review page** posts the key once to `/auth/session` and gets a session cookie back. Later
+  requests carry only the cookie.
+
+A session is a random token. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`, lasts 24
+hours, and only a SHA-256 hash of the token is stored. Logging out deletes the row. If a request
+has an `X-API-Key` header, the header alone decides: a bad key is not rescued by a valid cookie.
+
+**CSRF posture.** Cookie auth means a forged cross-site request is something to defend against.
+Two things do that here:
+
+- `SameSite=Lax` stops the browser sending the cookie on any cross-site `POST`, `PATCH` or
+  `DELETE`.
+- The endpoints that take a body take JSON only, and reject other content types with `422`. A
+  cross-site HTML form cannot send `application/json`, and no CORS policy allows a cross-site
+  script to.
+
+The second point does not cover `/orders/upload` (multipart), `DELETE /orders/{id}` or
+`/auth/logout` (no body); those rely on `SameSite=Lax` alone. A production version would add a
+CSRF token checked on every state-changing request.
 
 ## How a field is represented
 
@@ -192,7 +220,7 @@ uv run fastapi dev app/main.py      # http://localhost:8000/docs
 It uses a local SQLite file unless `DATABASE_URL` is set.
 
 ```bash
-uv run pytest        # 93 tests; none of them call the model
+uv run pytest        # 107 tests; none of them call the model
 uv run ruff check .
 ```
 
@@ -203,6 +231,8 @@ uv run ruff check .
 | `EXTRACTION_MODEL` | `claude-sonnet-5-5` | Model used for extraction. |
 | `MAX_UPLOAD_MB` | `10` | Upload size cap. |
 | `MAX_UPLOAD_PAGES` | `50` | Upload page cap. |
+| `SESSION_HOURS` | `24` | How long a review-page session lasts. |
+| `SESSION_COOKIE_SECURE` | `true` | Set to `false` to use the review page over plain `http://localhost`. |
 
 ### Test documents
 
@@ -252,7 +282,7 @@ This deployment is for test documents only. Do not upload real patient records t
   extracted values, short quotes (capped at 150 characters) and the original filename are saved.
 - Logs contain order ids, issue codes and timings. They never contain extracted values or quotes,
   and a failed model call logs only the exception type.
-- API keys are stored as SHA-256 hashes and shown once.
+- API keys and session tokens are stored as SHA-256 hashes. A key is shown once.
 
 A production version would need a BAA or zero-retention terms with the model provider and the
 host, encryption at rest, an audit log of who viewed and changed each order, and a retention

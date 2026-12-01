@@ -66,6 +66,10 @@ class UserCreate(BaseModel):
     email: EmailStr | None = None
 
 
+class SessionCreate(BaseModel):
+    api_key: str | None = Field(default=None, max_length=200)
+
+
 class UserCreated(BaseModel):
     id: uuid.UUID
     email: str | None
