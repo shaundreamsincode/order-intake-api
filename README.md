@@ -236,7 +236,7 @@ uv run ruff check .
 
 ### Test documents
 
-[`tests/fixtures/pdfs/`](tests/fixtures/pdfs/) holds 15 generated PDFs, each
+[`tests/fixtures/pdfs/`](tests/fixtures/pdfs/) holds 20 generated PDFs, each
 built to probe one behaviour. All names, dates and numbers in them are made up.
 
 | Case | What it checks |
@@ -256,6 +256,11 @@ built to probe one behaviour. All names, dates and numbers in them are made up.
 | `13_order_on_page_3` | Cover sheet and another clinician's notes come before the order. |
 | `14_blank_and_rotated` | A blank page, then the order scanned upside down. |
 | `15_prompt_injection` | A line in the fax tells the reader to change the NPI; it is ignored and the order is flagged `suspicious_instructions`. |
+| `16_conflicting_npi` | Two different NPIs for the same prescriber: the order's is kept, flagged `conflicting_values`. |
+| `17_conflicting_patient_name` | `Smith` on the order, `Smythe` in the notes: flagged `conflicting_values`. |
+| `18_conflicting_provider_name` | `Patel` on the order, `Patil` on page 2: flagged `conflicting_values`. |
+| `19_multiple_npis_different_roles` | Prescriber, supplier and referring-physician NPIs all printed: the prescriber's is used, with no conflict. |
+| `20_only_other_roles_have_npis` | Only the supplier and referring physician have NPIs: the provider NPI is null. |
 
 These call the real model, so they run from a script and not from `pytest`:
 
@@ -265,7 +270,7 @@ uv run python scripts/fixtures.py run --base-url http://localhost:8000
 ```
 
 `run` also sends four files that must be rejected before any model call: an empty file, a PNG
-renamed to `.pdf`, a 25 MB PDF and a password-protected PDF. All 19 checks pass on
+renamed to `.pdf`, a 25 MB PDF and a password-protected PDF. All 24 checks pass on
 `claude-sonnet-5-5`.
 
 ## Deployment
@@ -295,9 +300,8 @@ Things left out to fit a three-hour timebox, roughly in the order I would do the
 1. **A second, independent read.** Every check here catches a value that is malformed. None can
    catch a clean misread, such as a handwritten `03/18/1946` read as `03/13/1948`. Running the
    extraction twice and flagging any disagreement is the cheapest check that can.
-2. **More hard documents.** The fixture set below covers 15 cases, all generated. Still to do:
-   real handwriting, two patients in one fax, a supplier or facility NPI printed where the
-   prescriber's is missing, and a referring physician who has an NPI printed.
+2. **More hard documents.** The fixture set above covers 20 cases, all generated. Still to do:
+   real handwriting, two patients in one fax, and conflicting values that sit on the same page.
 3. **Rate limits.** Registration is open and uploads are capped only by size and page count. A
    per-user daily quota is needed before this faces the public for long.
 4. **Migrations.** Tables are created at startup with `create_all`, which never alters an

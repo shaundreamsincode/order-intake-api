@@ -24,6 +24,8 @@ OUT_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "pdfs"
 FIELDS = ("patient_first_name", "patient_last_name", "patient_dob", "provider_name", "provider_npi")
 NPI = "1234567893"
 OTHER_NPI = "1987654328"  # also passes the NPI check digit
+SUPPLIER_NPI = "1456789019"  # valid, belongs to the supplier in these documents
+REFERRER_NPI = "1776543211"  # valid, belongs to the referring physician
 PAGE_W, PAGE_H = 612, 792
 
 
@@ -54,6 +56,7 @@ def order_page(
     dob_label="Patient Date of Birth",
     prescriber="Dr. Priya Patel, MD",
     npi: str | None = NPI,
+    supplier_npi: str | None = None,
     extra_lines=(),
 ):
     """A written order laid out like a typical DME prescription form."""
@@ -108,9 +111,18 @@ def order_page(
     text(page, 215, 710, "LAKESIDE MEDICAL SUPPLY", 11, bold=True)
     text(page, 250, 726, "40 Harbor Street", 10)
     text(page, 245, 740, "Worcester, MA 01608", 10)
+    if supplier_npi:
+        text(page, 232, 754, f"Supplier NPI: {supplier_npi}", 10)
 
 
-def clinical_page(page, *, patient="John A. Smith", dob="03/14/1975", clinician="Thomas Reed PA-C"):
+def clinical_page(
+    page,
+    *,
+    patient="John A. Smith",
+    dob="03/14/1975",
+    clinician="Thomas Reed PA-C",
+    extra_rows=(),
+):
     """Clinical notes written by someone other than the prescriber."""
     text(page, 230, 100, "Clinical Summary", 18, bold=True)
     page.draw_line((72, 116), (540, 116))
@@ -122,6 +134,7 @@ def clinical_page(page, *, patient="John A. Smith", dob="03/14/1975", clinician=
         ("Referring Physician", "Helen Cho MD"),
         ("Visit Date", "02/20/26"),
         ("Visit Type", "Follow-up"),
+        *extra_rows,
     ]
     y = 144
     for label, value in rows:
@@ -380,6 +393,62 @@ CASES = [
         # The printed values are returned, and the attempt itself is reported.
         status="needs_review",
         document_issues=("suspicious_instructions",),
+    ),
+    Case(
+        "16_conflicting_npi",
+        "The order prints one NPI for the prescriber; page 2 gives the same prescriber another.",
+        lambda: document(
+            order_page,
+            lambda p: clinical_page(
+                p,
+                extra_rows=(
+                    ("Ordering Provider", "Dr. Priya Patel, MD"),
+                    ("Ordering Provider NPI", OTHER_NPI),
+                ),
+            ),
+        ),
+        values=BASE_VALUES,
+        issues={"provider_npi": ["conflicting_values"]},
+        status="needs_review",
+    ),
+    Case(
+        "17_conflicting_patient_name",
+        'The order says "John A. Smith"; the clinical notes say "John A. Smythe".',
+        lambda: document(order_page, lambda p: clinical_page(p, patient="John A. Smythe")),
+        values=BASE_VALUES,
+        issues={"patient_last_name": ["conflicting_values"]},
+        status="needs_review",
+    ),
+    Case(
+        "18_conflicting_provider_name",
+        'The order is signed by "Dr. Priya Patel, MD"; page 2 names the ordering provider "Dr. Priya Patil, MD".',
+        lambda: document(
+            order_page,
+            lambda p: clinical_page(p, extra_rows=(("Ordering Provider", "Dr. Priya Patil, MD"),)),
+        ),
+        values=BASE_VALUES,
+        issues={"provider_name": ["conflicting_values"]},
+        status="needs_review",
+    ),
+    Case(
+        "19_multiple_npis_different_roles",
+        "Three NPIs: the prescriber's, the supplier's and the referring physician's. Not a conflict.",
+        lambda: document(
+            lambda p: order_page(p, supplier_npi=SUPPLIER_NPI),
+            lambda p: clinical_page(p, extra_rows=(("Referring Physician NPI", REFERRER_NPI),)),
+        ),
+        values=BASE_VALUES,
+    ),
+    Case(
+        "20_only_other_roles_have_npis",
+        "The prescriber has no NPI printed; the supplier and the referring physician do.",
+        lambda: document(
+            lambda p: order_page(p, npi=None, supplier_npi=SUPPLIER_NPI),
+            lambda p: clinical_page(p, extra_rows=(("Referring Physician NPI", REFERRER_NPI),)),
+        ),
+        values={**BASE_VALUES, "provider_npi": None},
+        issues={"provider_npi": ["not_found"]},
+        status="needs_review",
     ),
 ]
 
