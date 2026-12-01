@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.db import create_tables
-from app.routers import users
+from app.routers import orders, users
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -24,6 +24,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(users.router)
+app.include_router(orders.router)
 
 
 @app.get("/health", tags=["health"])
