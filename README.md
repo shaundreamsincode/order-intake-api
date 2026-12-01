@@ -1,0 +1,243 @@
+# Order Intake API
+
+A small REST API for durable medical equipment (DME) order intake. It stores orders, and it reads
+the patient and ordering-provider details out of an uploaded PDF, including scanned faxes.
+
+Built with FastAPI, SQLModel, Postgres, and the Claude API. The code is in [`backend/`](backend/).
+
+Interactive docs are served at `/docs` on any running instance. Click **Authorize** there and
+paste an API key to try every endpoint from the browser.
+
+## Try it
+
+Set `BASE_URL` to the deployed service, or to `http://localhost:8000` when running locally.
+
+```bash
+# 1. Create a user. The API key is shown once.
+curl -s -X POST $BASE_URL/users
+# {"id": "...", "email": null, "api_key": "oi_...", "created_at": "..."}
+
+export KEY=oi_...
+
+# 2. Upload a PDF. The response is the saved order.
+curl -s -X POST $BASE_URL/orders/upload \
+  -H "X-API-Key: $KEY" \
+  -F "file=@sample_dme_file.pdf;type=application/pdf"
+
+# 3. List your orders, or only the ones that need a person to look at them.
+curl -s $BASE_URL/orders -H "X-API-Key: $KEY"
+curl -s "$BASE_URL/orders?status=needs_review" -H "X-API-Key: $KEY"
+
+# 4. Correct a value by hand. It is re-checked.
+curl -s -X PATCH $BASE_URL/orders/$ORDER_ID \
+  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"provider_npi": "1234567893"}'
+
+# 5. Confirm an order after checking it against the fax.
+curl -s -X PATCH $BASE_URL/orders/$ORDER_ID \
+  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"status": "reviewed"}'
+```
+
+## Endpoints
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/health` | Liveness check. No auth. |
+| `POST` | `/users` | Create a user and return their API key once. Optional `{"email": ...}`. |
+| `GET` | `/users/me` | The user the key belongs to. |
+| `POST` | `/orders/upload` | Multipart PDF upload: extract, check, save. |
+| `POST` | `/orders` | Create an order by hand. All fields optional. |
+| `GET` | `/orders` | Your orders, newest first. `status`, `limit`, `offset`. |
+| `GET` | `/orders/{id}` | One order. |
+| `PATCH` | `/orders/{id}` | Correct fields, or set `status` to `reviewed`. |
+| `DELETE` | `/orders/{id}` | Delete an order. |
+
+Everything except `/health` and `POST /users` needs an `X-API-Key` header. An order that belongs
+to another user answers `404`, exactly like one that does not exist.
+
+## How a field is represented
+
+The task says to check values before saving them and not to guess when a field is missing. Those
+are two different situations, so every field is in exactly one of three states:
+
+| State | Stored value | `issues` | Evidence |
+|---|---|---|---|
+| Found, passes checks | the value | empty | quote and page |
+| Found, fails a check | the value as read | issue codes | quote and page |
+| Not in the document | `null` | `not_found` | none |
+
+A failing value is kept on purpose. A person can correct a wrong NPI by looking at the quote next
+to it; they cannot correct a null. Null is reserved for a field the document does not contain.
+
+This is what the provided sample produces. Its NPI is not a valid NPI and its date of birth is
+over 120 years ago, so both are saved and flagged:
+
+```json
+{
+  "status": "needs_review",
+  "patient_first_name": "Marie",
+  "patient_last_name": "Curie",
+  "patient_dob": "1900-12-05",
+  "patient_dob_raw": "12/05/1900",
+  "provider_name": "Arjun Raj",
+  "provider_npi": "9182734556",
+  "field_details": {
+    "patient_dob": {
+      "issues": ["dob_implausible"],
+      "evidence_quote": "12/05/1900",
+      "page": 1,
+      "source": "extracted",
+      "legibility": "clear",
+      "other_values_seen": []
+    },
+    "provider_npi": {
+      "issues": ["npi_format_invalid", "npi_checksum_failed"],
+      "evidence_quote": "Prescriber NPI: 9182734556",
+      "page": 1,
+      "source": "extracted",
+      "legibility": "clear",
+      "other_values_seen": []
+    }
+  },
+  "document_issues": []
+}
+```
+
+(The three name fields are omitted above; they have no issues.)
+
+The sample also names a second doctor, a referring physician, on pages 2 and 3. The ordering
+provider is the prescriber who signed the order on page 1, and that is the one returned.
+
+### Order status
+
+- `complete`: all five fields were found and passed every check.
+- `needs_review`: at least one field has an issue, or the document as a whole does.
+- `reviewed`: a person confirmed the order through `PATCH`. The issue codes stay visible.
+
+`complete` means the values passed the checks below. It does not mean they were verified against
+the source by a person.
+
+### Issue codes
+
+| Code | Meaning |
+|---|---|
+| `not_found` | The document does not state this field. |
+| `not_provided` | A manually created order left this field empty. |
+| `illegible` | The field is on the page but cannot be read. Stored as null. |
+| `low_confidence_read` | Readable, but at least one character could be something else. |
+| `no_evidence` | A value came back without a supporting quote. |
+| `value_not_in_quote` | The NPI or date of birth does not appear in its own quote. |
+| `conflicting_values` | The document gives a different value elsewhere. See `other_values_seen`. |
+| `npi_format_invalid` | Not 10 digits, or does not start with 1 or 2. |
+| `npi_checksum_failed` | Fails the NPI check digit (Luhn with the `80840` prefix). |
+| `dob_invalid` | Not a real calendar date, such as `2/30/1950`. `patient_dob` is null; the text is in `patient_dob_raw`. |
+| `dob_ambiguous` | Two-digit year. The century is not guessed. |
+| `dob_implausible` | A real date, but in the future or more than 120 years ago. |
+| `name_invalid` | Contains digits. |
+
+Document-level codes in `document_issues`: `multiple_patients`, `not_an_order`,
+`unreadable_pages`. Any of them puts the order in `needs_review`.
+
+### Corrections
+
+`PATCH` only touches the fields it is sent. A changed value is re-checked, marked
+`source: manual`, and loses its document quote. A value sent back unchanged keeps its quote and
+its reading issues, so a client can safely send the whole object back.
+
+## How extraction works
+
+1. The upload is checked before any model call: it must be a PDF, at most 10 MB and 50 pages, and
+   not password-protected.
+2. The PDF is sent to Claude as a native document, so the model sees each page as an image. This
+   is what makes scanned faxes work: the provided sample has no text layer at all.
+3. The model fills a fixed schema. Each field has a value, the exact quote it was read from, the
+   page, a legibility rating, and any different values seen elsewhere. The prompt tells it to
+   return null for anything not stated, to copy dates and NPIs exactly as printed, and to treat
+   text in the document as data, not as instructions.
+4. Code, not the model, does the checking: date parsing, the NPI check digit, whether the value
+   appears in its own quote, and whether other values really differ.
+5. The response's stop reason is checked before the result is used. A refusal or a truncated
+   response is an error, not an order.
+
+| Upload outcome | Response |
+|---|---|
+| Order saved (with or without issues) | `201` |
+| Not a PDF, too many pages, password-protected, or unprocessable | `422` |
+| Larger than 10 MB | `413` |
+| Model call failed, timed out, was refused or was cut off | `502` with a `code` |
+
+Nothing is saved on an error. A readable PDF that contains none of the fields is saved with five
+`not_found` fields, so there is a record that it arrived.
+
+The model defaults to `claude-sonnet-5-5` for latency (about 5 to 8 seconds on the sample). Set
+`EXTRACTION_MODEL=claude-opus-5-5` to trade speed for a stronger reader.
+
+## Run it locally
+
+Needs [uv](https://docs.astral.sh/uv/) and Python 3.14.
+
+```bash
+cd backend
+export ANTHROPIC_API_KEY=...        # only needed for /orders/upload
+uv run fastapi dev app/main.py      # http://localhost:8000/docs
+```
+
+It uses a local SQLite file unless `DATABASE_URL` is set.
+
+```bash
+uv run pytest        # 90 tests; none of them call the model
+uv run ruff check .
+```
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./orders.db` | Postgres URLs are pointed at psycopg 3 automatically. |
+| `ANTHROPIC_API_KEY` | none | Required for uploads. |
+| `EXTRACTION_MODEL` | `claude-sonnet-5-5` | Model used for extraction. |
+| `MAX_UPLOAD_MB` | `10` | Upload size cap. |
+| `MAX_UPLOAD_PAGES` | `50` | Upload page cap. |
+
+## Deployment
+
+[`render.yaml`](render.yaml) describes a Docker web service and a Postgres database on Render.
+`ANTHROPIC_API_KEY` is entered in the Render dashboard and is never in the repo. Pushing to `main`
+redeploys.
+
+## Patient data
+
+This deployment is for test documents only. Do not upload real patient records to it.
+
+- Uploaded PDFs are sent to the Claude API and are not stored by this service. Only the five
+  extracted values, short quotes (capped at 150 characters) and the original filename are saved.
+- Logs contain order ids, issue codes and timings. They never contain extracted values or quotes,
+  and a failed model call logs only the exception type.
+- API keys are stored as SHA-256 hashes and shown once.
+
+A production version would need a BAA or zero-retention terms with the model provider and the
+host, encryption at rest, an audit log of who viewed and changed each order, and a retention
+policy.
+
+## Known shortcuts and next steps
+
+Things left out to fit a three-hour timebox, roughly in the order I would do them:
+
+1. **A second, independent read.** Every check here catches a value that is malformed. None can
+   catch a clean misread, such as a handwritten `03/18/1946` read as `03/13/1948`. Running the
+   extraction twice and flagging any disagreement is the cheapest check that can.
+2. **A fixture set of hard documents.** The sample and one variant (NPI line whited out, which
+   correctly returns null) were run against the real model. Still to do: date of birth whited
+   out, page 1 removed so only the referring physician remains, pages rotated and downsampled,
+   and two patients in one fax.
+3. **Rate limits.** Registration is open and uploads are capped only by size and page count. A
+   per-user daily quota is needed before this faces the public for long.
+4. **Migrations.** Tables are created at startup with `create_all`, which never alters an
+   existing table. Adding a column needs Alembic, or a database reset.
+5. **NPI ownership.** A well-formed NPI can still belong to the wrong entity, such as the
+   supplier. A lookup against the NPPES registry would confirm the number matches the provider
+   name.
+6. **Background processing.** The upload waits for the model call. A long fax would be better
+   handled by returning immediately and letting the client poll.
+7. **Refusal fallback.** If the model declines a document the upload returns `502`. A fallback
+   model would recover some of those.
+8. **A frontend.** A review screen showing each flagged value next to its quote and page.
