@@ -5,6 +5,10 @@ the patient and ordering-provider details out of an uploaded PDF, including scan
 
 Built with FastAPI, SQLModel, Postgres, and the Claude API. The code is in [`backend/`](backend/).
 
+A small review page is served at `/`: create a user or paste a key, upload a PDF, and work
+through the orders that need review, with each value shown next to the quote it was read from.
+It is one static file with no build step, and it holds the key in memory only.
+
 Interactive docs are served at `/docs` on any running instance. Click **Authorize** there and
 paste an API key to try every endpoint from the browser.
 
@@ -43,6 +47,7 @@ curl -s -X PATCH $BASE_URL/orders/$ORDER_ID \
 
 | Method | Path | What it does |
 |---|---|---|
+| `GET` | `/` | The review page: a single static HTML file that calls this API. |
 | `GET` | `/health` | Liveness check. No auth. |
 | `POST` | `/users` | Create a user and return their API key once. Optional `{"email": ...}`. |
 | `GET` | `/users/me` | The user the key belongs to. |
@@ -187,7 +192,7 @@ uv run fastapi dev app/main.py      # http://localhost:8000/docs
 It uses a local SQLite file unless `DATABASE_URL` is set.
 
 ```bash
-uv run pytest        # 92 tests; none of them call the model
+uv run pytest        # 93 tests; none of them call the model
 uv run ruff check .
 ```
 
@@ -274,4 +279,3 @@ Things left out to fit a three-hour timebox, roughly in the order I would do the
    handled by returning immediately and letting the client poll.
 7. **Refusal fallback.** If the model declines a document the upload returns `502`. A fallback
    model would recover some of those.
-8. **A frontend.** A review screen showing each flagged value next to its quote and page.

@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Intake Review</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2430; --muted: #5d6b7c; --line: #dde2e8;
+    --accent: #1f5fbf; --accent-text: #ffffff; --danger: #b3261e;
+    --ok-bg: #e2f4e8; --ok-text: #17603a; --warn-bg: #fdf0d5; --warn-text: #7a4d00;
+    --info-bg: #e3edfb; --info-text: #1b4b91; --error-bg: #fbe4e2; --quote-bg: #f1f3f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --panel: #1a2029; --text: #e6eaf0; --muted: #9aa7b6; --line: #2c3541;
+      --accent: #6ea8ff; --accent-text: #0c1320; --danger: #ff8a80;
+      --ok-bg: #143524; --ok-text: #8fdcae; --warn-bg: #3d2f0c; --warn-text: #f3cf7a;
+      --info-bg: #17304f; --info-text: #a9cbff; --error-bg: #46201d; --quote-bg: #222a35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center;
+    padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  header a { color: var(--accent); font-size: 13px; }
+  .spacer { flex: 1; }
+  main {
+    display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 20px;
+    padding: 20px 24px; max-width: 1280px; margin: 0 auto;
+  }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px; margin-bottom: 20px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select, input[type="text"], input[type="password"] {
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px;
+  }
+  input[type="text"], input[type="password"] { min-width: 0; flex: 1; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button.danger { color: var(--danger); border-color: var(--danger); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  button:focus-visible, input:focus-visible, select:focus-visible, li:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+  }
+  .muted { color: var(--muted); font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  #error {
+    background: var(--error-bg); border: 1px solid var(--danger); border-radius: 8px;
+    padding: 10px 14px; margin: 16px 24px 0; display: flex; gap: 12px; align-items: start;
+  }
+  #error span { flex: 1; overflow-wrap: anywhere; }
+  .badge {
+    display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px;
+    font-weight: 600; white-space: nowrap;
+  }
+  .badge.complete { background: var(--ok-bg); color: var(--ok-text); }
+  .badge.needs_review, .badge.issue { background: var(--warn-bg); color: var(--warn-text); }
+  .badge.reviewed { background: var(--info-bg); color: var(--info-text); }
+  ul#orders { list-style: none; margin: 10px 0 0; padding: 0; }
+  ul#orders li {
+    border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; margin-bottom: 8px;
+    cursor: pointer;
+  }
+  ul#orders li.selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  ul#orders li .top { display: flex; justify-content: space-between; gap: 8px; }
+  .field { border-top: 1px solid var(--line); padding: 14px 0; }
+  .field:first-of-type { border-top: 0; }
+  .field label { font-weight: 600; display: block; margin-bottom: 6px; }
+  .field .meta { margin-top: 8px; display: grid; gap: 6px; }
+  .quote {
+    background: var(--quote-bg); border-left: 3px solid var(--line); border-radius: 4px;
+    padding: 5px 9px; overflow-wrap: anywhere;
+  }
+  .issue-line { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .saved { color: var(--ok-text); font-size: 13px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Order Intake Review</h1>
+  <a href="/docs">API docs</a>
+  <span class="spacer"></span>
+
+  <div id="signed-out" class="row">
+    <input id="key-input" type="text" class="mono" placeholder="Paste an API key" aria-label="API key" autocomplete="off" size="34">
+    <button id="use-key">Use key</button>
+    <span class="muted">or</span>
+    <button id="create-user" class="primary">Create user</button>
+  </div>
+
+  <div id="signed-in" class="row hidden">
+    <span class="muted">API key</span>
+    <input id="key-shown" type="text" class="mono" readonly aria-label="Current API key" size="34">
+    <button id="forget-key">Forget key</button>
+  </div>
+</header>
+
+<div id="error" class="hidden" role="alert">
+  <span id="error-text"></span>
+  <button id="error-close" aria-label="Dismiss error">Dismiss</button>
+</div>
+
+<main>
+  <section>
+    <div class="panel">
+      <h2>Upload a PDF order</h2>
+      <div class="row">
+        <input id="file" type="file" accept="application/pdf,.pdf" aria-label="PDF file">
+        <button id="upload" class="primary">Upload</button>
+      </div>
+      <p id="upload-status" class="muted" aria-live="polite"></p>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <h2 style="margin:0">Orders</h2>
+        <span class="spacer"></span>
+        <select id="filter" aria-label="Filter by status">
+          <option value="">All</option>
+          <option value="needs_review">Needs review</option>
+          <option value="complete">Complete</option>
+          <option value="reviewed">Reviewed</option>
+        </select>
+        <button id="refresh">Refresh</button>
+      </div>
+      <ul id="orders"></ul>
+      <p id="orders-empty" class="muted"></p>
+    </div>
+  </section>
+
+  <section>
+    <div id="detail" class="panel">
+      <p class="muted" id="detail-empty">Select an order to review it.</p>
+      <div id="detail-body" class="hidden"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// The key lives only in this variable. It is never written to localStorage,
+// a cookie or the URL, so closing or reloading the tab forgets it.
+let apiKey = null;
+let selectedId = null;
+
+const FIELDS = [
+  ["patient_first_name", "Patient first name"],
+  ["patient_last_name", "Patient last name"],
+  ["patient_dob", "Patient date of birth"],
+  ["provider_name", "Ordering provider name"],
+  ["provider_npi", "Ordering provider NPI"],
+];
+
+const ISSUE_HELP = {
+  not_found: "The document does not state this field.",
+  not_provided: "This field was left empty.",
+  illegible: "The field is on the page but could not be read.",
+  low_confidence_read: "Readable, but a character could be something else.",
+  no_evidence: "The value came back without a supporting quote.",
+  value_not_in_quote: "The value does not appear in its own quote.",
+  conflicting_values: "The document gives a different value elsewhere.",
+  npi_format_invalid: "Not exactly 10 digits.",
+  npi_prefix_invalid: "NPIs start with 1 or 2; this one does not.",
+  npi_checksum_failed: "Fails the NPI check digit.",
+  dob_invalid: "Not a real calendar date.",
+  dob_ambiguous: "Two-digit year; the century is not guessed.",
+  dob_implausible: "In the future, or more than 120 years ago.",
+  name_invalid: "Contains digits.",
+  multiple_patients: "The document covers more than one patient.",
+  not_an_order: "The document is not a medical order.",
+  unreadable_pages: "One or more pages could not be read.",
+};
+
+const $ = (id) => document.getElementById(id);
+
+// Build elements with textContent only. Quotes and names come from uploaded
+// documents, so they are never inserted as HTML.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name === "class") node.className = value;
+    else if (name === "text") node.textContent = value;
+    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else node.setAttribute(name, value);
+  }
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+
+// --- Errors ------------------------------------------------------------------
+
+class ApiError extends Error {
+  constructor(status, message, code) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+// FastAPI puts a string in `detail` for our own errors and a list of
+// {loc, msg} objects for request validation errors.
+function describeBody(body) {
+  if (!body || body.detail === undefined) return "The server returned no error message.";
+  if (typeof body.detail === "string") return body.detail;
+  if (Array.isArray(body.detail)) {
+    return body.detail
+      .map((item) => `${(item.loc || []).filter((part) => part !== "body").join(".")}: ${item.msg}`)
+      .join("; ");
+  }
+  return JSON.stringify(body.detail);
+}
+
+function showError(error) {
+  let text = error.message || String(error);
+  if (error instanceof ApiError && error.status) {
+    text = `HTTP ${error.status}${error.code ? " · " + error.code : ""}: ${error.message}`;
+  }
+  $("error-text").textContent = text;
+  $("error").classList.remove("hidden");
+}
+
+function clearError() {
+  $("error").classList.add("hidden");
+}
+
+// --- API ---------------------------------------------------------------------
+
+async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (apiKey) headers["X-API-Key"] = apiKey;
+
+  let response;
+  try {
+    response = await fetch(path, { ...options, headers });
+  } catch {
+    throw new ApiError(0, "Could not reach the server.");
+  }
+  if (response.status === 204) return null;
+
+  let body = null;
+  try { body = await response.json(); } catch { /* not JSON */ }
+
+  if (response.status === 401) {
+    setKey(null);
+    throw new ApiError(401, describeBody(body) + ". Enter a key or create a user.");
+  }
+  if (!response.ok) throw new ApiError(response.status, describeBody(body), body && body.code);
+  return body;
+}
+
+function sendJson(method, path, payload) {
+  return api(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+// Runs an action, shows its error if it fails, and disables the button meanwhile.
+async function attempt(button, action) {
+  clearError();
+  if (button) button.disabled = true;
+  try {
+    return await action();
+  } catch (error) {
+    showError(error);
+    return undefined;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+// --- Key ---------------------------------------------------------------------
+
+function setKey(key) {
+  apiKey = key || null;
+  $("signed-in").classList.toggle("hidden", !apiKey);
+  $("signed-out").classList.toggle("hidden", Boolean(apiKey));
+  $("key-shown").value = apiKey || "";
+  $("key-input").value = "";
+  if (!apiKey) {
+    selectedId = null;
+    renderOrders([]);
+    renderDetail(null);
+    $("orders-empty").textContent = "Enter an API key or create a user to see orders.";
+  }
+}
+
+$("create-user").addEventListener("click", (event) =>
+  attempt(event.target, async () => {
+    const user = await api("/users", { method: "POST" });
+    setKey(user.api_key);
+    await loadOrders();
+  })
+);
+
+async function useTypedKey() {
+  const typed = $("key-input").value.trim();
+  if (!typed) return;
+  await attempt($("use-key"), async () => {
+    setKey(typed);
+    await loadOrders();
+  });
+}
+$("use-key").addEventListener("click", useTypedKey);
+$("key-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") useTypedKey();
+});
+$("forget-key").addEventListener("click", () => { clearError(); setKey(null); });
+$("error-close").addEventListener("click", clearError);
+
+// --- Upload ------------------------------------------------------------------
+
+$("upload").addEventListener("click", (event) =>
+  attempt(event.target, async () => {
+    const file = $("file").files[0];
+    if (!file) throw new Error("Choose a PDF file first.");
+    const form = new FormData();
+    form.append("file", file);
+    $("upload-status").textContent = "Reading the document. This usually takes 5 to 15 seconds.";
+    try {
+      const order = await api("/orders/upload", { method: "POST", body: form });
+      $("upload-status").textContent = `Saved as ${statusLabel(order.status)}.`;
+      $("file").value = "";
+      selectedId = order.id;
+      await loadOrders();
+      renderDetail(order);
+    } catch (error) {
+      $("upload-status").textContent = "";
+      throw error;
+    }
+  })
+);
+
+// --- List --------------------------------------------------------------------
+
+function statusLabel(status) {
+  return status.replace("_", " ");
+}
+
+function statusBadge(status) {
+  return el("span", { class: "badge " + status, text: statusLabel(status) });
+}
+
+function patientName(order) {
+  const name = [order.patient_first_name, order.patient_last_name].filter(Boolean).join(" ");
+  return name || "(no patient name)";
+}
+
+async function loadOrders() {
+  if (!apiKey) return;
+  const filter = $("filter").value;
+  const orders = await api("/orders?limit=200" + (filter ? "&status=" + filter : ""));
+  renderOrders(orders);
+  $("orders-empty").textContent = orders.length ? "" : "No orders match.";
+}
+
+function renderOrders(orders) {
+  const list = $("orders");
+  list.replaceChildren();
+  for (const order of orders) {
+    const item = el(
+      "li",
+      { tabindex: "0", class: order.id === selectedId ? "selected" : "" },
+      el("div", { class: "top" }, el("strong", { text: patientName(order) }), statusBadge(order.status)),
+      el("div", {
+        class: "muted",
+        text: [new Date(order.created_at).toLocaleString(), order.source_filename || "entered by hand"].join(" · "),
+      })
+    );
+    const open = () => attempt(null, () => selectOrder(order.id));
+    item.addEventListener("click", open);
+    item.addEventListener("keydown", (event) => { if (event.key === "Enter") open(); });
+    list.append(item);
+  }
+}
+
+async function selectOrder(id) {
+  selectedId = id;
+  renderDetail(await api("/orders/" + id));
+  await loadOrders();
+}
+
+$("filter").addEventListener("change", () => attempt(null, loadOrders));
+$("refresh").addEventListener("click", (event) => attempt(event.target, loadOrders));
+
+// --- Detail ------------------------------------------------------------------
+
+function issueLine(code) {
+  return el(
+    "div",
+    { class: "issue-line" },
+    el("span", { class: "badge issue mono", text: code }),
+    el("span", { class: "muted", text: ISSUE_HELP[code] || "" })
+  );
+}
+
+function fieldBlock(order, name, label) {
+  const detail = order.field_details[name] || { issues: [], source: "" };
+  // For the date of birth, edit the text as it was read: that is the value
+  // that is kept even when it is not a real date.
+  const current = name === "patient_dob" ? order.patient_dob_raw : order[name];
+
+  const input = el("input", { type: "text", id: "field-" + name, value: current || "" });
+  const saved = el("span", { class: "saved" });
+  const save = el("button", { text: "Save" });
+
+  const submit = () =>
+    attempt(save, async () => {
+      const value = input.value.trim();
+      const updated = await sendJson("PATCH", "/orders/" + order.id, { [name]: value || null });
+      renderDetail(updated);
+      const again = $("field-" + name);
+      if (again) again.nextElementSibling.nextElementSibling.textContent = "Saved";
+      await loadOrders();
+    });
+  save.addEventListener("click", submit);
+  input.addEventListener("keydown", (event) => { if (event.key === "Enter") submit(); });
+
+  const meta = el("div", { class: "meta" });
+  if (name === "patient_dob") {
+    meta.append(el("div", {
+      class: "muted",
+      text: order.patient_dob ? "Parsed as " + order.patient_dob : "Not parsed as a real date",
+    }));
+  }
+  for (const code of detail.issues) meta.append(issueLine(code));
+  if (detail.evidence_quote) {
+    meta.append(el("div", { class: "quote mono", text: "“" + detail.evidence_quote + "”" }));
+  }
+  if (detail.other_values_seen && detail.other_values_seen.length) {
+    meta.append(el("div", { class: "muted", text: "Also seen in the document: " + detail.other_values_seen.join(", ") }));
+  }
+  const facts = [
+    "Source: " + (detail.source || "unknown"),
+    detail.page ? "Page " + detail.page : null,
+    detail.legibility ? "Legibility: " + detail.legibility : null,
+    !detail.evidence_quote && detail.source === "extracted" ? "No quote" : null,
+  ].filter(Boolean);
+  meta.append(el("div", { class: "muted", text: facts.join(" · ") }));
+
+  return el(
+    "div",
+    { class: "field" },
+    el("label", { for: "field-" + name, text: label }),
+    el("div", { class: "row" }, input, save, saved),
+    meta
+  );
+}
+
+function renderDetail(order) {
+  const body = $("detail-body");
+  body.replaceChildren();
+  $("detail-empty").classList.toggle("hidden", Boolean(order));
+  body.classList.toggle("hidden", !order);
+  if (!order) return;
+
+  const review = el("button", { class: "primary", text: "Mark reviewed" });
+  review.disabled = order.status === "reviewed";
+  review.addEventListener("click", () =>
+    attempt(review, async () => {
+      renderDetail(await sendJson("PATCH", "/orders/" + order.id, { status: "reviewed" }));
+      await loadOrders();
+    })
+  );
+
+  // Two clicks to delete, so a slip does not remove an order.
+  const remove = el("button", { class: "danger", text: "Delete" });
+  remove.addEventListener("click", () => {
+    if (remove.dataset.armed !== "yes") {
+      remove.dataset.armed = "yes";
+      remove.textContent = "Click again to delete";
+      return;
+    }
+    attempt(remove, async () => {
+      await api("/orders/" + order.id, { method: "DELETE" });
+      selectedId = null;
+      renderDetail(null);
+      await loadOrders();
+    });
+  });
+
+  body.append(
+    el(
+      "div",
+      { class: "row" },
+      el("h2", { style: "margin:0", text: patientName(order) }),
+      statusBadge(order.status),
+      el("span", { class: "spacer" }),
+      review,
+      remove
+    ),
+    el("p", {
+      class: "muted",
+      text: [
+        order.source_filename || "Entered by hand",
+        "created " + new Date(order.created_at).toLocaleString(),
+        "updated " + new Date(order.updated_at).toLocaleString(),
+      ].join(" · "),
+    }),
+    el("p", { class: "muted mono", text: order.id })
+  );
+
+  if (order.document_issues.length) {
+    const block = el("div", { class: "meta" }, el("strong", { text: "Document issues" }));
+    for (const code of order.document_issues) block.append(issueLine(code));
+    body.append(block);
+  }
+  for (const [name, label] of FIELDS) body.append(fieldBlock(order, name, label));
+}
+
+setKey(null);
+</script>
+</body>
+</html>

@@ -1,12 +1,15 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.db import create_tables
 from app.extraction import DocumentRejected, ExtractionError
 from app.routers import orders, users
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -37,6 +40,12 @@ def extraction_error_handler(request: Request, error: ExtractionError) -> JSONRe
     return JSONResponse(
         status_code=status_code, content={"detail": error.message, "code": error.code}
     )
+
+
+@app.get("/", include_in_schema=False)
+def review_page() -> FileResponse:
+    # A single static page. It calls this API with X-API-Key like any other client.
+    return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
 
 
 @app.get("/health", tags=["health"])

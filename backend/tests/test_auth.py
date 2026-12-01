@@ -44,3 +44,10 @@ def test_postgres_urls_are_pointed_at_psycopg3():
     for given in ("postgres://u:p@host/db", "postgresql://u:p@host/db"):
         assert Settings(database_url=given).sqlalchemy_url == "postgresql+psycopg://u:p@host/db"
     assert Settings(database_url="sqlite://").sqlalchemy_url == "sqlite://"
+
+
+def test_review_page_is_served_at_the_root(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "Order Intake Review" in response.text
