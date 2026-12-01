@@ -14,5 +14,4 @@ scripts
 *.pdf
 .claude
 .opencode
-openspec
 backend
