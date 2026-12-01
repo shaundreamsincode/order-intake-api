@@ -7,7 +7,7 @@ services:
   - type: web
     name: order-intake-api
     runtime: docker
-    plan: free
+    plan: starter
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
