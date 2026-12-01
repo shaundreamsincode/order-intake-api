@@ -3,6 +3,9 @@
 A small REST API for durable medical equipment (DME) order intake. It stores orders, and it reads
 the patient and ordering-provider details out of an uploaded PDF, including scanned faxes.
 
+**Live deployment:** https://order-intake-api-ic49.onrender.com/ (review page), with API docs at
+https://order-intake-api-ic49.onrender.com/docs
+
 Built with FastAPI, SQLModel, Postgres, and the Claude API. The code is in [`app/`](app/).
 
 A small review page is served at `/`: create a user or paste a key, upload a PDF, and work
@@ -18,9 +21,11 @@ paste an API key to try every endpoint from the browser.
 Set `BASE_URL` to the deployed service, or to `http://localhost:8000` when running locally.
 
 ```bash
+export BASE_URL=https://order-intake-api-ic49.onrender.com
+
 # 1. Create a user. The API key is shown once.
 curl -s -X POST $BASE_URL/users
-# {"id": "...", "email": null, "api_key": "oi_...", "created_at": "..."}
+# {"id": "...", "api_key": "oi_...", "created_at": "..."}
 
 export KEY=oi_...
 
@@ -50,7 +55,7 @@ curl -s -X PATCH $BASE_URL/orders/$ORDER_ID \
 |---|---|---|
 | `GET` | `/` | The review page: a single static HTML file that calls this API. |
 | `GET` | `/health` | Liveness check. No auth. |
-| `POST` | `/users` | Create a user and return their API key once. Optional `{"email": ...}`. |
+| `POST` | `/users` | Create a user and return their API key once. Takes no input. |
 | `GET` | `/users/me` | The signed-in user. |
 | `POST` | `/auth/session` | Exchange an API key for a 24-hour session cookie. |
 | `POST` | `/auth/logout` | End the session and clear the cookie. |
@@ -220,7 +225,7 @@ uv run fastapi dev app/main.py      # http://localhost:8000/docs
 It uses a local SQLite file unless `DATABASE_URL` is set.
 
 ```bash
-uv run pytest        # 107 tests; none of them call the model
+uv run pytest        # 106 tests; none of them call the model
 uv run ruff check .
 ```
 

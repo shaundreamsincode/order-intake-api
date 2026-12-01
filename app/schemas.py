@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 FieldText = Field(default=None, max_length=200)
 
@@ -62,22 +62,16 @@ class OrderRead(BaseModel):
     updated_at: datetime
 
 
-class UserCreate(BaseModel):
-    email: EmailStr | None = None
-
-
 class SessionCreate(BaseModel):
     api_key: str | None = Field(default=None, max_length=200)
 
 
 class UserCreated(BaseModel):
     id: uuid.UUID
-    email: str | None
     api_key: str
     created_at: datetime
 
 
 class UserRead(BaseModel):
     id: uuid.UUID
-    email: str | None
     created_at: datetime

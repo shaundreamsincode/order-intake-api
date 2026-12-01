@@ -13,7 +13,6 @@ class User(SQLModel, table=True):
     __tablename__ = "users"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    email: str | None = None
     api_key_hash: str = Field(unique=True, index=True)
     created_at: datetime = Field(default_factory=utcnow)
 

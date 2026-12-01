@@ -296,11 +296,11 @@ async function attempt(button, action) {
 
 // --- Session -----------------------------------------------------------------
 
-function setSignedIn(user, newKey) {
+function setSignedIn(newKey) {
   signedIn = true;
   $("signed-in").classList.remove("hidden");
   $("signed-out").classList.add("hidden");
-  $("who").textContent = "Signed in" + (user.email ? " as " + user.email : "");
+  $("who").textContent = "Signed in";
   // A newly created key is shown once so it can be saved for API use. The page
   // itself does not keep it.
   $("new-key").classList.toggle("hidden", !newKey);
@@ -322,8 +322,8 @@ function setSignedOut() {
 
 // Exchange a key for a session cookie. This is the only request that carries the key.
 async function signIn(key, isNew) {
-  const user = await sendJson("POST", "/auth/session", { api_key: key });
-  setSignedIn(user, isNew ? key : null);
+  await sendJson("POST", "/auth/session", { api_key: key });
+  setSignedIn(isNew ? key : null);
   await loadOrders();
 }
 
@@ -354,8 +354,8 @@ $("error-close").addEventListener("click", clearError);
 // On load, find out whether a session cookie from an earlier visit still works.
 async function resumeSession() {
   try {
-    const user = await api("/users/me");
-    setSignedIn(user, null);
+    await api("/users/me");
+    setSignedIn(null);
     await loadOrders();
   } catch (error) {
     // 401 simply means not signed in yet, which api() has already handled.

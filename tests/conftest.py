@@ -19,10 +19,9 @@ def client():
         yield test_client
 
 
-def register(client: TestClient, email: str | None = None) -> dict[str, str]:
+def register(client: TestClient) -> dict[str, str]:
     """Create a user and return the auth headers for them."""
-    body = {"email": email} if email else None
-    response = client.post("/users", json=body)
+    response = client.post("/users")
     assert response.status_code == 201, response.text
     return {"X-API-Key": response.json()["api_key"]}
 

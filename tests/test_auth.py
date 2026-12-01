@@ -9,9 +9,10 @@ def test_health_needs_no_auth(client):
 
 
 def test_register_returns_a_key_that_authenticates(client):
-    response = client.post("/users", json={"email": "a@example.com"})
+    response = client.post("/users")
     assert response.status_code == 201
     body = response.json()
+    assert set(body) == {"id", "api_key", "created_at"}
     assert body["api_key"].startswith("oi_")
 
     me = client.get("/users/me", headers={"X-API-Key": body["api_key"]})
@@ -20,13 +21,9 @@ def test_register_returns_a_key_that_authenticates(client):
     assert "api_key" not in me.json()
 
 
-def test_register_without_a_body(client):
-    assert client.post("/users").status_code == 201
-
-
-def test_same_email_twice_gives_two_independent_users(client):
-    first = client.post("/users", json={"email": "a@example.com"}).json()
-    second = client.post("/users", json={"email": "a@example.com"}).json()
+def test_each_registration_is_an_independent_user(client):
+    first = client.post("/users").json()
+    second = client.post("/users").json()
     assert first["id"] != second["id"]
     assert first["api_key"] != second["api_key"]
 
