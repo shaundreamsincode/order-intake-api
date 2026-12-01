@@ -1,0 +1,80 @@
+{
+  "lockfileVersion": 0.4,
+  "facets": {
+    "viper-plans": {
+      "source": {
+        "kind": "registry",
+        "registry": "https://api.agentfacets.io"
+      },
+      "version": "2.0.0",
+      "integrity": "sha256:233f39909512484a621c370c1333a1af7198c10bd00ba1f8d4947b5fb6bdb3a8",
+      "assets": [
+        {
+          "scope": "project",
+          "type": "skill",
+          "name": "viper-execution-rules",
+          "materialization": {
+            "kind": "authored"
+          },
+          "files": [
+            {
+              "path": "skills/viper-execution-rules/SKILL.md",
+              "integrity": "sha256:e64d72ff30fcabdb8e2b10626aa15847d50dc56a6e7a74f703aaded8abd6aaab"
+            }
+          ]
+        },
+        {
+          "scope": "project",
+          "type": "skill",
+          "name": "viper-planning",
+          "materialization": {
+            "kind": "authored"
+          },
+          "files": [
+            {
+              "path": "skills/viper-planning/SKILL.md",
+              "integrity": "sha256:99613208fc5109153f7ee799ed29de36e3f36b948f3cf9a4b580f996e2d47640"
+            }
+          ]
+        },
+        {
+          "scope": "project",
+          "type": "command",
+          "name": "viper-plan",
+          "materialization": {
+            "kind": "authored"
+          },
+          "files": [
+            {
+              "path": "commands/viper-plan.md",
+              "integrity": "sha256:7b5bef87fafeafdeaa6bdbd6a5ff5bf595dfe693f3de9f32d4018814e4daeb04"
+            }
+          ]
+        },
+        {
+          "scope": "project",
+          "type": "command",
+          "name": "viper-run",
+          "materialization": {
+            "kind": "authored"
+          },
+          "files": [
+            {
+              "path": "commands/viper-run.md",
+              "integrity": "sha256:ab4e2036931dc344424b52d0019e96853cf8e235e755a452e942953504000eee"
+            }
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "name": "viper-plans",
+          "fingerprint": "sha256:77e40e488d39886ca32576bef6ca36fbc8bb70648c12d532ccc3a59b45a14268",
+          "materialization": {
+            "kind": "authored"
+          }
+        }
+      ]
+    }
+  }
+}

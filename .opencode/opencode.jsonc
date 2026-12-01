@@ -1,0 +1,12 @@
+{
+  "mcp": {
+    "viper-plans": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@agent-facets/viper-plans-mcp@2.0.0"
+      ]
+    }
+  }
+}

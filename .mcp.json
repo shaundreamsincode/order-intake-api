@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "viper-plans": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@agent-facets/viper-plans-mcp@2.0.0"
+      ]
+    }
+  }
+}
