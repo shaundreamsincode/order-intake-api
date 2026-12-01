@@ -17,15 +17,15 @@ class TestNpi:
 
     def test_sample_document_npi_is_flagged(self):
         # 9182734556 from the sample fax: wrong leading digit and a failing checksum.
-        assert check_npi("9182734556") == ["npi_format_invalid", "npi_checksum_failed"]
+        assert check_npi("9182734556") == ["npi_prefix_invalid", "npi_checksum_failed"]
 
     @pytest.mark.parametrize("value", ["123456789", "12345678901", "12345A7893", ""])
     def test_wrong_length_or_non_digits_is_a_format_issue(self, value):
         assert check_npi(value) == ["npi_format_invalid"]
 
-    def test_ten_digits_not_starting_with_1_or_2_is_a_format_issue(self):
+    def test_ten_digits_not_starting_with_1_or_2_is_a_prefix_issue(self):
         # A phone number is ten digits too; NPIs only ever start with 1 or 2.
-        assert "npi_format_invalid" in check_npi("9125550143")
+        assert "npi_prefix_invalid" in check_npi("9125550143")
 
     def test_normalize_strips_spaces_and_hyphens_only(self):
         assert normalize_npi(" 1234-567 893 ") == "1234567893"

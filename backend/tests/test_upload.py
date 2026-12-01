@@ -124,7 +124,7 @@ class TestFieldStates:
 
         assert order["status"] == "needs_review"
         assert order["provider_npi"] == "9182734556"
-        assert issues(order, "provider_npi") == ["npi_format_invalid", "npi_checksum_failed"]
+        assert issues(order, "provider_npi") == ["npi_prefix_invalid", "npi_checksum_failed"]
         assert order["field_details"]["provider_npi"]["evidence_quote"] == (
             "Prescriber NPI: 9182734556"
         )

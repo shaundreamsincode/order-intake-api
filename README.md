@@ -92,7 +92,7 @@ over 120 years ago, so both are saved and flagged:
       "other_values_seen": []
     },
     "provider_npi": {
-      "issues": ["npi_format_invalid", "npi_checksum_failed"],
+      "issues": ["npi_prefix_invalid", "npi_checksum_failed"],
       "evidence_quote": "Prescriber NPI: 9182734556",
       "page": 1,
       "source": "extracted",
@@ -129,7 +129,8 @@ the source by a person.
 | `no_evidence` | A value came back without a supporting quote. |
 | `value_not_in_quote` | The NPI or date of birth does not appear in its own quote. |
 | `conflicting_values` | The document gives a different value elsewhere. See `other_values_seen`. |
-| `npi_format_invalid` | Not 10 digits, or does not start with 1 or 2. |
+| `npi_format_invalid` | Not exactly 10 digits. |
+| `npi_prefix_invalid` | 10 digits, but does not start with 1 or 2, as every NPI does. |
 | `npi_checksum_failed` | Fails the NPI check digit (Luhn with the `80840` prefix). |
 | `dob_invalid` | Not a real calendar date, such as `2/30/1950`. `patient_dob` is null; the text is in `patient_dob_raw`. |
 | `dob_ambiguous` | Two-digit year. The century is not guessed. |

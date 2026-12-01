@@ -47,7 +47,7 @@ def check_npi(value: str) -> list[str]:
     if value[0] not in "12":
         # NPIs are only issued starting with 1 or 2. This also catches a phone
         # number that was read as the NPI.
-        issues.append("npi_format_invalid")
+        issues.append("npi_prefix_invalid")
     # The NPI check digit is Luhn over the number prefixed with 80840.
     if not _luhn_ok("80840" + value):
         issues.append("npi_checksum_failed")
