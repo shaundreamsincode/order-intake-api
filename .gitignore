@@ -1,5 +1,8 @@
 .env
+.env.*
 *.env
+# A template with no real values is safe to commit.
+!.env.example
 .venv/
 __pycache__/
 *.py[oc]
