@@ -171,24 +171,26 @@ const FIELDS = [
   ["provider_npi", "Ordering provider NPI"],
 ];
 
-const ISSUE_HELP = {
-  not_found: "The document does not state this field.",
-  not_provided: "This field was left empty.",
-  illegible: "The field is on the page but could not be read.",
-  low_confidence_read: "Readable, but a character could be something else.",
-  no_evidence: "The value came back without a supporting quote.",
-  value_not_in_quote: "The value does not appear in its own quote.",
-  conflicting_values: "The document gives a different value elsewhere.",
-  npi_format_invalid: "Not exactly 10 digits.",
-  npi_prefix_invalid: "NPIs start with 1 or 2; this one does not.",
-  npi_checksum_failed: "Fails the NPI check digit.",
-  dob_invalid: "Not a real calendar date.",
-  dob_ambiguous: "Two-digit year; the century is not guessed.",
-  dob_implausible: "In the future, or more than 120 years ago.",
-  name_invalid: "Contains digits.",
-  multiple_patients: "The document covers more than one patient.",
-  not_an_order: "The document is not a medical order.",
-  unreadable_pages: "One or more pages could not be read.",
+// The API reports issues as stable codes. The page shows a readable name for
+// each, with the code itself available on hover.
+const ISSUES = {
+  not_found: ["Not in document", "The document does not state this field."],
+  not_provided: ["Left empty", "This field was left empty."],
+  illegible: ["Illegible", "The field is on the page but could not be read."],
+  low_confidence_read: ["Uncertain reading", "Readable, but a character could be something else."],
+  no_evidence: ["No supporting quote", "The value came back without a quote from the document."],
+  value_not_in_quote: ["Value not in quote", "The value does not appear in its own quote."],
+  conflicting_values: ["Conflicting values", "The document gives a different value elsewhere."],
+  npi_format_invalid: ["NPI wrong length", "An NPI is exactly 10 digits."],
+  npi_prefix_invalid: ["NPI wrong first digit", "NPIs start with 1 or 2; this one does not."],
+  npi_checksum_failed: ["NPI check digit fails", "The number is not a valid NPI."],
+  dob_invalid: ["Not a real date", "This is not a date on the calendar."],
+  dob_ambiguous: ["Two-digit year", "The century is not guessed."],
+  dob_implausible: ["Implausible date", "In the future, or more than 120 years ago."],
+  name_invalid: ["Name contains digits", "A name should not contain numbers."],
+  multiple_patients: ["More than one patient", "The document covers more than one patient."],
+  not_an_order: ["Not an order", "The document is not a medical order."],
+  unreadable_pages: ["Unreadable pages", "One or more pages could not be read."],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -435,11 +437,13 @@ $("refresh").addEventListener("click", (event) => attempt(event.target, loadOrde
 // --- Detail ------------------------------------------------------------------
 
 function issueLine(code) {
+  // An unknown code is shown as it is, so a new one is never hidden.
+  const [label, help] = ISSUES[code] || [code, ""];
   return el(
     "div",
     { class: "issue-line" },
-    el("span", { class: "badge issue mono", text: code }),
-    el("span", { class: "muted", text: ISSUE_HELP[code] || "" })
+    el("span", { class: "badge issue", title: code, text: label }),
+    el("span", { class: "muted", text: help })
   );
 }
 
