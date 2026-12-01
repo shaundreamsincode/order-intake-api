@@ -42,11 +42,12 @@
     padding: 16px; margin-bottom: 20px;
   }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  button, select, input[type="text"], input[type="password"] {
+  button, select, input[type="text"], input[type="date"] {
     font: inherit; color: var(--text); background: var(--panel);
     border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px;
   }
-  input[type="text"], input[type="password"] { min-width: 0; flex: 1; }
+  input[type="text"], input[type="date"] { min-width: 0; flex: 1; }
+  input[type="date"] { color-scheme: light dark; }
   button { cursor: pointer; }
   button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   button.danger { color: var(--danger); border-color: var(--danger); }
@@ -444,17 +445,23 @@ function issueLine(code) {
 
 function fieldBlock(order, name, label) {
   const detail = order.field_details[name] || { issues: [], source: "" };
-  // For the date of birth, edit the text as it was read: that is the value
-  // that is kept even when it is not a real date.
-  const current = name === "patient_dob" ? order.patient_dob_raw : order[name];
+  // The date of birth uses a date picker, which can only hold a real date.
+  // Text that was read but is not a real date (such as 2/30/1950) cannot be
+  // shown in it, so that text is displayed underneath instead.
+  const isDob = name === "patient_dob";
+  const current = isDob ? order.patient_dob : order[name];
+  const unparsedDob = isDob && !order.patient_dob ? order.patient_dob_raw : null;
 
-  const input = el("input", { type: "text", id: "field-" + name, value: current || "" });
+  const input = el("input", { type: isDob ? "date" : "text", id: "field-" + name, value: current || "" });
   const saved = el("span", { class: "saved" });
   const save = el("button", { text: "Save" });
 
   const submit = () =>
     attempt(save, async () => {
       const value = input.value.trim();
+      // An empty picker over unparsed text means nothing was chosen yet. Saving
+      // it would erase what was read from the document.
+      if (unparsedDob && !value) throw new Error("Pick a date to replace the value read from the document.");
       const updated = await sendJson("PATCH", "/orders/" + order.id, { [name]: value || null });
       renderDetail(updated);
       const again = $("field-" + name);
@@ -465,11 +472,8 @@ function fieldBlock(order, name, label) {
   input.addEventListener("keydown", (event) => { if (event.key === "Enter") submit(); });
 
   const meta = el("div", { class: "meta" });
-  if (name === "patient_dob") {
-    meta.append(el("div", {
-      class: "muted",
-      text: order.patient_dob ? "Parsed as " + order.patient_dob : "Not parsed as a real date",
-    }));
+  if (unparsedDob) {
+    meta.append(el("div", { text: "Read from the document as: " + unparsedDob }));
   }
   for (const code of detail.issues) meta.append(issueLine(code));
   if (detail.evidence_quote) {
@@ -511,14 +515,9 @@ function renderDetail(order) {
     })
   );
 
-  // Two clicks to delete, so a slip does not remove an order.
   const remove = el("button", { class: "danger", text: "Delete" });
   remove.addEventListener("click", () => {
-    if (remove.dataset.armed !== "yes") {
-      remove.dataset.armed = "yes";
-      remove.textContent = "Click again to delete";
-      return;
-    }
+    if (!window.confirm("Delete this order? This cannot be undone.")) return;
     attempt(remove, async () => {
       await api("/orders/" + order.id, { method: "DELETE" });
       selectedId = null;
