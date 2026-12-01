@@ -1,5 +1,5 @@
 [project]
-name = "backend"
+name = "order-intake-api"
 version = "0.1.0"
 description = "Order intake API: CRUD on orders plus PDF field extraction"
 readme = "README.md"

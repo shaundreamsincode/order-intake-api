@@ -1,0 +1,18 @@
+# The image only needs pyproject.toml, uv.lock and app/. Keep everything else
+# out of the build context so builds stay fast and nothing private is sent.
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+*.db
+.env
+*.env
+tests
+scripts
+*.pdf
+.claude
+.opencode
+openspec
+backend

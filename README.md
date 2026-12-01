@@ -3,7 +3,7 @@
 A small REST API for durable medical equipment (DME) order intake. It stores orders, and it reads
 the patient and ordering-provider details out of an uploaded PDF, including scanned faxes.
 
-Built with FastAPI, SQLModel, Postgres, and the Claude API. The code is in [`backend/`](backend/).
+Built with FastAPI, SQLModel, Postgres, and the Claude API. The code is in [`app/`](app/).
 
 A small review page is served at `/`: create a user or paste a key, upload a PDF, and work
 through the orders that need review, with each value shown next to the quote it was read from.
@@ -213,7 +213,6 @@ The model defaults to `claude-sonnet-5-5` for latency (about 5 to 8 seconds on t
 Needs [uv](https://docs.astral.sh/uv/) and Python 3.14.
 
 ```bash
-cd backend
 export ANTHROPIC_API_KEY=...        # only needed for /orders/upload
 uv run fastapi dev app/main.py      # http://localhost:8000/docs
 ```
@@ -237,7 +236,7 @@ uv run ruff check .
 
 ### Test documents
 
-[`backend/tests/fixtures/pdfs/`](backend/tests/fixtures/pdfs/) holds 15 generated PDFs, each
+[`tests/fixtures/pdfs/`](tests/fixtures/pdfs/) holds 15 generated PDFs, each
 built to probe one behaviour. All names, dates and numbers in them are made up.
 
 | Case | What it checks |
