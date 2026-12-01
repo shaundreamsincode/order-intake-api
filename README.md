@@ -298,6 +298,22 @@ A production version would need a BAA or zero-retention terms with the model pro
 host, encryption at rest, an audit log of who viewed and changed each order, and a retention
 policy.
 
+## How this was built
+
+This project was built with an AI coding agent (Claude Code), as the assignment invites. Two files
+record that work:
+
+- [`agent-session.md`](agent-session.md) is the exported agent session: the full conversation
+  between me and the agent, including my prompts, the agent's replies, and the commands it ran.
+  The assignment asks for this export to be included with the submission.
+- [`.opencode/plans/order-intake-api/plan.md`](.opencode/plans/order-intake-api/plan.md) is the
+  step plan the agent and I agreed before any code was written, with the design decisions and the
+  changes made after an adversarial review of the design.
+
+The export is a snapshot taken at the end of the work. It does not include the separate
+transcript of the review sub-agent, though that agent's full report appears in the conversation.
+The commit history follows the same order as the session, one commit per step.
+
 ## Known shortcuts and next steps
 
 Things left out to fit a three-hour timebox, roughly in the order I would do them:
